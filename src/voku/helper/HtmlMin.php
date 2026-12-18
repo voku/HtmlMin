@@ -1349,7 +1349,7 @@ class HtmlMin implements HtmlMinInterface
                         &&
                         $nextSiblingTmp->wholeText === ' '
                     ) {
-                        if ($this->isIgnorableHtmlDirectChildWhitespace($nextSiblingTmp)) {
+                        if ($this->isIgnorableWhitespaceTextNode($nextSiblingTmp)) {
                             continue;
                         }
 
@@ -1372,7 +1372,7 @@ class HtmlMin implements HtmlMinInterface
                     }
                 }
             } elseif ($child instanceof \DOMText) {
-                if ($this->isIgnorableHtmlDirectChildWhitespace($child)) {
+                if ($this->isIgnorableWhitespaceTextNode($child)) {
                     continue;
                 }
 
@@ -1440,6 +1440,54 @@ class HtmlMin implements HtmlMinInterface
     private function isAsciiWhitespaceTextNode(?\DOMNode $node): bool
     {
         return $node instanceof \DOMText && (bool) \preg_match('/^[\t\n\f\r ]+$/', $node->textContent);
+    }
+
+    /**
+     * @param \DOMNode|null $node
+     *
+     * @return bool
+     */
+    private function isIgnorableWhitespaceTextNode(?\DOMNode $node): bool
+    {
+        return $this->isIgnorableHtmlDirectChildWhitespace($node)
+               ||
+               $this->isWhitespaceBetweenMediaSources($node);
+    }
+
+    /**
+     * Whitespace between two "<source>" / "<track>" elements of a media element is never rendered.
+     *
+     * Older libxml versions nested these void elements into each other, so there was no such text node;
+     * libxml >= 2.14 (HTML5 tokenizer) keeps them as siblings with the whitespace in between.
+     *
+     * @param \DOMNode|null $node
+     *
+     * @return bool
+     */
+    private function isWhitespaceBetweenMediaSources(?\DOMNode $node): bool
+    {
+        if (
+            !$this->isAsciiWhitespaceTextNode($node)
+            ||
+            $node === null
+            ||
+            !$node->parentNode instanceof \DOMElement
+            ||
+            !\in_array($node->parentNode->tagName, ['audio', 'video', 'picture'], true)
+        ) {
+            return false;
+        }
+
+        $previousSibling = $node->previousSibling;
+        $nextSibling = $node->nextSibling;
+
+        return $previousSibling instanceof \DOMElement
+               &&
+               \in_array($previousSibling->tagName, ['source', 'track'], true)
+               &&
+               $nextSibling instanceof \DOMElement
+               &&
+               \in_array($nextSibling->tagName, ['source', 'track'], true);
     }
 
     /**

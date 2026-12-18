@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- fix whitespace between `<source>` / `<track>` elements of `<audio>`, `<video>` and `<picture>` no longer being removed with libxml >= 2.14 (HTML5 parser)
+- tests: accept the HTML5 parsing of libxml >= 2.14 (raw `<textarea>` content, `<>` as text, tags still open at EOF), so CI is green again on Ubuntu 26.04 runners
+
 ## 5.0.0 (2026-04-23)
 
 - add `doRemoveCommentsOnly()` for removing regular HTML comments without applying other minification changes
