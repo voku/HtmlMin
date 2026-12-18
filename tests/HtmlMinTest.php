@@ -997,7 +997,7 @@ HTML;
             "\n",
             \file_get_contents(__DIR__ . '/fixtures/base1_result.html')
         );
-        if (self::isHtml5Libxml()) {
+        if (self::isHtml5TextareaParsing()) {
             // libxml >= 2.14 parses "<textarea>" content as raw text (HTML5), so it is kept byte for byte
             $expected = \str_replace("<script>var Hello = 'world';</script></textarea>", "<script> var Hello = 'world';</script></textarea>", $expected);
         }
@@ -1047,7 +1047,7 @@ HTML;
             "\n",
             \file_get_contents(__DIR__ . '/fixtures/base3_result.html')
         );
-        if (self::isHtml5Libxml()) {
+        if (self::isHtml5TextareaParsing()) {
             // libxml >= 2.14 parses "<textarea>" content as raw text (HTML5), so it is kept byte for byte
             $expected = \str_replace("<script>var Hello = 'world';</script></textarea>", "<script> var Hello = 'world';</script></textarea>", $expected);
         }
@@ -2654,5 +2654,14 @@ still inside the title">Text</div>';
     private static function isHtml5Libxml(): bool
     {
         return \LIBXML_VERSION >= 21400;
+    }
+
+    /**
+     * Raw "<textarea>" content survives only on PHP >= 8 with libxml >= 2.14: the PHP < 8 serialization path of
+     * simple_html_dom still yields the old result there (seen on the GitHub Ubuntu 26.04 runners, PHP 7.1 - 7.4).
+     */
+    private static function isHtml5TextareaParsing(): bool
+    {
+        return self::isHtml5Libxml() && \PHP_VERSION_ID >= 80000;
     }
 }
