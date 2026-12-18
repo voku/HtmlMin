@@ -997,6 +997,10 @@ HTML;
             "\n",
             \file_get_contents(__DIR__ . '/fixtures/base1_result.html')
         );
+        if (self::isHtml5TextareaParsing()) {
+            // libxml >= 2.14 parses "<textarea>" content as raw text (HTML5), so it is kept byte for byte
+            $expected = \str_replace("<script>var Hello = 'world';</script></textarea>", "<script> var Hello = 'world';</script></textarea>", $expected);
+        }
 
         static::assertSame(\trim($expected), $htmlMin->minify($html));
 
@@ -1043,6 +1047,10 @@ HTML;
             "\n",
             \file_get_contents(__DIR__ . '/fixtures/base3_result.html')
         );
+        if (self::isHtml5Libxml()) {
+            // libxml >= 2.14 parses "<textarea>" content as raw text (HTML5), so it is kept byte for byte
+            $expected = \str_replace("<script>var Hello = 'world';</script></textarea>", "<script> var Hello = 'world';</script></textarea>", $expected);
+        }
 
         static::assertSame(\trim($expected), $htmlMin->minify($html));
 
@@ -1842,6 +1850,27 @@ HTML;
         static::assertSame($expected, $htmlMin->minify($html));
     }
 
+    public function testWhitespaceBetweenMediaSourcesIsRemoved()
+    {
+        $htmlMin = new HtmlMin();
+
+        static::assertSame(
+            '<video><source src=a.webm type=video/webm><source src=a.mp4 type=video/mp4><track kind=captions src=a.vtt> Fallback </video>',
+            $htmlMin->minify("<video>\n  <source src=\"a.webm\" type=\"video/webm\">\n  <source src=\"a.mp4\" type=\"video/mp4\">\n  <track kind=\"captions\" src=\"a.vtt\">\n  Fallback\n</video>")
+        );
+
+        if (!self::isHtml5Libxml()) {
+            // older libxml nests the void "<source>" elements into each other, so "<picture>" output differs there
+            return;
+        }
+
+        // the whitespace before "<img>" is inline content and stays
+        static::assertSame(
+            '<picture><source srcset=a.avif type=image/avif><source srcset=a.webp type=image/webp> <img alt="" src=a.jpg></picture>',
+            $htmlMin->minify("<picture>\n  <source srcset=\"a.avif\" type=\"image/avif\">\n  <source srcset=\"a.webp\" type=\"image/webp\">\n  <img src=\"a.jpg\" alt=\"\">\n</picture>")
+        );
+    }
+
     public function testSourceNotNeeded()
     {
         // init
@@ -2360,7 +2389,12 @@ HTML;
             ->doRemoveCommentsOnly()
             ->minify($html);
 
-        static::assertSame('<div data-test="before <!-- keep this --> after" title="1 >"></div>', $actual);
+        // libxml >= 2.14 follows the HTML5 tokenizer: a tag that is still open at EOF is dropped
+        $expected = self::isHtml5Libxml()
+            ? ''
+            : '<div data-test="before <!-- keep this --> after" title="1 >"></div>';
+
+        static::assertSame($expected, $actual);
     }
 
     public function testDoRemoveCommentsOnlyHandlesQuotedAttributeClosedLater()
@@ -2604,10 +2638,31 @@ still inside the title">Text</div>';
         // --
 
         $html = '<><code>foo</code><>';
-        $expected = '><code>foo</code><>';
+        // libxml >= 2.14 follows the HTML5 tokenizer: "<>" is plain text
+        $expected = self::isHtml5Libxml()
+            ? '<><code>foo</code><>'
+            : '><code>foo</code><>';
 
         $htmlMin = new HtmlMin();
         $htmlMin->doOptimizeViaHtmlDomParser(true);
         static::assertSame($expected, $htmlMin->minify($html));
+    }
+
+    /**
+     * libxml 2.14.0 switched the HTML parser to an HTML5-conformant tokenizer.
+     */
+    private static function isHtml5Libxml(): bool
+    {
+        return \LIBXML_VERSION >= 21400;
+    }
+
+    /**
+     * Observed on the GitHub Ubuntu 26.04 runners (libxml 2.15): for the HTML5-doctype fixture (base1), raw
+     * "<textarea>" content survives only on PHP >= 8; PHP 7.1 - 7.4 still yield the old result there, while the
+     * XHTML-doctype fixture (base3) follows libxml on every PHP version.
+     */
+    private static function isHtml5TextareaParsing(): bool
+    {
+        return self::isHtml5Libxml() && \PHP_VERSION_ID >= 80000;
     }
 }
