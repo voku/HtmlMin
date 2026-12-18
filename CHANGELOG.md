@@ -1,9 +1,13 @@
 # Changelog
 
-## Unreleased
+## 5.0.1 (2026-12-18)
 
+- fix UTF-8 non-breaking space characters (U+00A0) being collapsed or removed like regular whitespace (#136, #139)
+- fix PHP 8.5 deprecation when attaching DOM loop observers (#138)
 - fix whitespace between `<source>` / `<track>` elements of `<audio>`, `<video>` and `<picture>` no longer being removed with libxml >= 2.14 (HTML5 parser)
+- `overwriteSpecialScriptTags()` / `overwriteTemplateLogicSyntaxInSpecialScriptTags()`: exception messages now name the method
 - tests: accept the HTML5 parsing of libxml >= 2.14 (raw `<textarea>` content, `<>` as text, tags still open at EOF), so CI is green again on Ubuntu 26.04 runners
+- CI: Infection runs with PHPStan integration; Renovate config migrated, PHPUnit major updates disabled
 
 ## 5.0.0 (2026-04-23)
 
