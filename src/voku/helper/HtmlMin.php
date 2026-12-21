@@ -1970,7 +1970,7 @@ class HtmlMin implements HtmlMinInterface
         array $rawTextTags = ['script', 'style', 'textarea']
     ): string {
         \preg_match_all(
-            '#<(' . \implode('|', $rawTextTags) . ')(?=[\s/>])(?:=\s*+(?:"[^"]*+"|\'[^\']*+\')|[^>])*+>\K.*?(?=</\1)#si',
+            '#<(' . \implode('|', $rawTextTags) . ')(?=[\s/>])(?:=\s*+(?:"[^"]*+"|\'[^\']*+\')|[^>])*+>\K.*?(?=</\1|\z)#si',
             $html,
             $matches,
             \PREG_OFFSET_CAPTURE
@@ -2173,8 +2173,13 @@ class HtmlMin implements HtmlMinInterface
 
         // Remove content before <!DOCTYPE.*> because otherwise the DOMDocument can not handle the input.
         if (\stripos($html, '<!DOCTYPE') !== false) {
-            // After the first tag it is not a doctype, but e.g. a string in a script.
-            $html = \preg_replace('/^(?:[^<]++|<!--.*?-->|<\?.*?>)++(?=<!DOCTYPE)/si', '', $html) ?? $html;
+            // In comments, attribute values and the text of e.g. a script it is not a doctype.
+            $notMarkup = '<!--.*?(?:-->|\z)'
+                         . '|<(script|style|textarea|title)(?=[\s/>]).*?(?:</\1|\z)'
+                         . '|<[a-z/](?:=\s*+(?:"[^"]*+"|\'[^\']*+\')|[^>])*+>';
+            if (\preg_match('#<!DOCTYPE(?: [^>]*)?>|(?:' . $notMarkup . ')(*SKIP)(*FAIL)#si', $html, $matchesDoctype, \PREG_OFFSET_CAPTURE) === 1) {
+                $html = (string) \substr($html, $matchesDoctype[0][1]);
+            }
         }
 
         // -------------------------------------------------------------------------

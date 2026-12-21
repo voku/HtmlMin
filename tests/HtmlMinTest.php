@@ -2754,6 +2754,10 @@ still inside the title">Text</div>';
                 'x<!DOCTYPE html><title>a</title><p>x fox</p>',
                 '<!DOCTYPE html><title>a</title><p>x fox',
             ],
+            'after a tag'     => [
+                "<b>Notice</b>: x\n<!DOCTYPE html><title>a</title><p>b</p>",
+                '<!DOCTYPE html><title>a</title><p>b',
+            ],
             'after a comment' => [
                 "<?xml version=\"1.0\"?>\n<!-- a > b -->\n<!DOCTYPE html><title>a</title><p>b</p>",
                 '<!DOCTYPE html><title>a</title><p>b',

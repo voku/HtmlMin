@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- fix data loss: a `<!DOCTYPE` in a script, comment, attribute value or textarea removed everything in front of it, and text in front of a real doctype was removed everywhere in the document (`x<!DOCTYPE html>...` removed every `x`)
+- fix data loss: a `<!DOCTYPE` in a script, comment, attribute value or textarea removed everything in front of it, and text in front of a real doctype was removed everywhere in the document (`x<!DOCTYPE html>...` removed every `x`); needs `voku/simple_html_dom` >= 5.1.3, which fixes the same in the parser
 - fix changed attribute values: `title="Home > News"` became `Home> News`, a non-breaking space split an unquoted value into two attributes, and `doRemoveSpacesBetweenTags()` removed spaces inside of quoted values
 - fix line breaks next to `<html>` / `<head>` being removed inside of scripts, `<pre>` and `<textarea>`: `// see <html>` in a script commented out the next line
 - fix exceptions for attribute names that are numbers (`<div 123>`) or that the DOM cannot set again (`<a href="/"">` with libxml >= 2.14)
