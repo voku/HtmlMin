@@ -2810,4 +2810,38 @@ still inside the title">Text</div>';
     {
         return self::isHtml5Libxml() && \PHP_VERSION_ID >= 80000;
     }
+
+    /**
+     * @dataProvider rawTextWithoutDomParserProvider
+     */
+    #[\PHPUnit\Framework\Attributes\DataProvider('rawTextWithoutDomParserProvider')]
+    public function testRawTextIsKeptWithoutDomParser(string $rawText, string $end)
+    {
+        static::assertSame(
+            '<p>x</p><script>' . $rawText . $end,
+            (new HtmlMin())->doOptimizeViaHtmlDomParser(false)->minify('<p  >x</p><script  >' . $rawText . $end)
+        );
+    }
+
+    /**
+     * @return array<string, array{string, string}>
+     */
+    public static function rawTextWithoutDomParserProvider(): array
+    {
+        return [
+            'text that starts like the closing tag' => ['a = "</scriptx> <b   c>";', '</script>'],
+            'no closing tag'                        => ['a = "<b   c>', ''],
+            'more openers without a closing tag'    => [\str_repeat('<script>a <b   c> ', 1000) . 'a', ''],
+        ];
+    }
+
+    public function testLineBreaksInBigScriptAreKept()
+    {
+        // more characters than the default of "pcre.backtrack_limit"
+        $script = "// see <html>\n" . \str_repeat('a();', 300000);
+        $html = '<p  >x</p><script>' . $script . '</script>';
+
+        static::assertTrue(\strpos((new HtmlMin())->minify($html), $script) !== false);
+        static::assertTrue(\strpos((new HtmlMin())->doOptimizeViaHtmlDomParser(false)->minify($html), $script) !== false);
+    }
 }

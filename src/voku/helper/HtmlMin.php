@@ -1969,18 +1969,22 @@ class HtmlMin implements HtmlMinInterface
         callable $callback,
         array $rawTextTags = ['script', 'style', 'textarea']
     ): string {
-        \preg_match_all(
-            '#<(' . \implode('|', $rawTextTags) . ')(?=[\s/>])(?:=\s*+(?:"[^"]*+"|\'[^\']*+\')|[^>])*+>\K.*?(?=</\1|\z)#si',
-            $html,
-            $matches,
-            \PREG_OFFSET_CAPTURE
-        );
+        $openingTag = '#<(' . \implode('|', $rawTextTags) . ')(?=[\s/>])(?:=\s*+(?:"[^"]*+"|\'[^\']*+\')|[^>=]++|=)*+(?:>|\z)#i';
 
         $result = '';
         $position = 0;
-        foreach ($matches[0] ?? [] as [$rawText, $rawTextPosition]) {
-            $result .= $callback(\substr($html, $position, $rawTextPosition - $position)) . $rawText;
-            $position = $rawTextPosition + \strlen($rawText);
+        while (\preg_match($openingTag, $html, $matches, \PREG_OFFSET_CAPTURE, $position) === 1) {
+            $rawTextStart = $matches[0][1] + \strlen($matches[0][0]);
+
+            // without a closing tag, everything up to the end is text
+            $closingTag = '#</' . $matches[1][0] . '(?=[\s/>])#i';
+            $rawTextEnd = \preg_match($closingTag, $html, $matchesEnd, \PREG_OFFSET_CAPTURE, $rawTextStart) === 1
+                ? $matchesEnd[0][1]
+                : \strlen($html);
+
+            $result .= $callback((string) \substr($html, $position, $rawTextStart - $position))
+                       . \substr($html, $rawTextStart, $rawTextEnd - $rawTextStart);
+            $position = $rawTextEnd;
         }
 
         return $result . $callback((string) \substr($html, $position));
@@ -2175,7 +2179,7 @@ class HtmlMin implements HtmlMinInterface
         if (\stripos($html, '<!DOCTYPE') !== false) {
             // In comments, attribute values and the text of e.g. a script it is not a doctype.
             $notMarkup = '<!--.*?(?:-->|\z)'
-                         . '|<(script|style|textarea|title)(?=[\s/>]).*?(?:</\1|\z)'
+                         . '|<(script|style|textarea|title)(?=[\s/>]).*?(?:</\1(?=[\s/>])|\z)'
                          . '|<[a-z/](?:=\s*+(?:"[^"]*+"|\'[^\']*+\')|[^>])*+>';
             if (\preg_match('#<!DOCTYPE(?: [^>]*)?>|(?:' . $notMarkup . ')(*SKIP)(*FAIL)#si', $html, $matchesDoctype, \PREG_OFFSET_CAPTURE) === 1) {
                 $html = (string) \substr($html, $matchesDoctype[0][1]);

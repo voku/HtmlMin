@@ -6,7 +6,7 @@
 - fix changed attribute values: `title="Home > News"` became `Home> News`, a non-breaking space split an unquoted value into two attributes, and `doRemoveSpacesBetweenTags()` removed spaces inside of quoted values
 - fix line breaks next to `<html>` / `<head>` being removed inside of scripts, `<pre>` and `<textarea>`: `// see <html>` in a script commented out the next line
 - fix exceptions for attribute names that are numbers (`<div 123>`) or that the DOM cannot set again (`<a href="/"">` with libxml >= 2.14)
-- fix changed text in `<textarea>`: spaces were removed within text that looks like a tag
+- fix changed text in `<textarea>`, and in scripts without the DOM parser: spaces were removed within text that looks like a tag
 - without the DOM parser (`doOptimizeViaHtmlDomParser(false)`): keep attributes that are not UTF-8, and `<a href=x />` no longer becomes `<a href=x/>`
 
 ## 5.0.1 (2026-12-18)
