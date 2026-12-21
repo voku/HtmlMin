@@ -2178,9 +2178,10 @@ class HtmlMin implements HtmlMinInterface
         // Remove content before <!DOCTYPE.*> because otherwise the DOMDocument can not handle the input.
         if (\stripos($html, '<!DOCTYPE') !== false) {
             // In comments, attribute values and the text of e.g. a script it is not a doctype.
+            $attributes = '(?:=\s*+(?:"[^"]*+"|\'[^\']*+\')|[^>])*+';
             $notMarkup = '<!--.*?(?:-->|\z)'
-                         . '|<(script|style|textarea|title)(?=[\s/>]).*?(?:</\1(?=[\s/>])|\z)'
-                         . '|<[a-z/](?:=\s*+(?:"[^"]*+"|\'[^\']*+\')|[^>])*+>';
+                         . '|<(script|style|textarea|title)(?=[\s/>])' . $attributes . '(?:>|\z).*?(?:</\1(?=[\s/>])|\z)'
+                         . '|<[a-z/]' . $attributes . '(?:>|\z)';
             if (\preg_match('#<!DOCTYPE(?: [^>]*)?>|(?:' . $notMarkup . ')(*SKIP)(*FAIL)#si', $html, $matchesDoctype, \PREG_OFFSET_CAPTURE) === 1) {
                 $html = (string) \substr($html, $matchesDoctype[0][1]);
             }

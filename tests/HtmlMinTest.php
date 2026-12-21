@@ -2773,6 +2773,20 @@ still inside the title">Text</div>';
         static::assertSame($expected, (new HtmlMin())->minify($html));
     }
 
+    public function testDoctypeStringAfterAClosingTagInAnAttributeIsKept()
+    {
+        foreach (['script', 'style', 'textarea', 'title'] as $tag) {
+            $html = '<p>keep</p><' . $tag . ' data-x="</' . $tag . '>">a = "<!DOCTYPE html>"</' . $tag . '><p  >x</p>';
+            $result = (new HtmlMin())->minify($html);
+
+            static::assertSame(0, \strpos($result, '<p>keep</p><' . $tag), $tag);
+            // libxml < 2.14 removes it from "textarea" and "title"
+            if ($tag === 'script' || $tag === 'style') {
+                static::assertTrue(\strpos($result, '">a = "<!DOCTYPE html>"</' . $tag . '>') !== false, $tag);
+            }
+        }
+    }
+
     public function testLineBreaksInRawTextAreKept()
     {
         $script = "// see <html>\nalert(1); // </head>\nalert(2);";
