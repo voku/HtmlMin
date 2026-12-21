@@ -1903,35 +1903,8 @@ class HtmlMin implements HtmlMinInterface
         // Trim whitespace from html-string. [protected html is still protected]
         // -------------------------------------------------------------------------
 
-        // Remove extra white-space(s) between HTML attribute(s)
         if (\strpos($html, ' ') !== false) {
-            $htmlCleaned = \preg_replace_callback(
-                '#<([^/\s<>!]+)(?:\s+([^<>]*?)\s*|\s*)(/?)>#',
-                static function ($matches) {
-                    return '<' . $matches[1] . \preg_replace('#([^\s=]+)(=([\'"]?)(.*?)\3)?(\s+|$)#su', ' $1$2', $matches[2]) . $matches[3] . '>';
-                },
-                $html
-            );
-            if ($htmlCleaned !== null) {
-                $html = (string)$htmlCleaned;
-            } else {
-                $htmlCleaned = (string) \preg_replace_callback(
-                    '#<([^/\s<>!]+)(?:\s+([^<>]*)\s*|\s*)(/?)>#',
-                    static function ($matches) {
-                        return '<' . $matches[1] . \preg_replace('#([^\s=]+)(=([\'"]?)(.*?)\3)?(\s+|$)#su', ' $1$2', $matches[2]) . $matches[3] . '>';
-                    },
-                    $html
-                );
-                $html = $htmlCleaned;
-            }
-        }
-
-        if ($this->doRemoveSpacesBetweenTags) {
-            /** @noinspection NestedPositiveIfStatementsInspection */
-            if (\strpos($html, ' ') !== false) {
-                // Remove spaces that are between > and <
-                $html = (string) \preg_replace('#(>)\s(<)#', '>$2', $html);
-            }
+            $html = $this->replaceOutsideOfRawText($html, [$this, 'removeSpacesInAndBetweenTags']);
         }
 
         // -------------------------------------------------------------------------
@@ -1958,46 +1931,16 @@ class HtmlMin implements HtmlMinInterface
         // Final clean-up
         // ------------------------------------
 
-        $html = \str_replace(
-            [
-                'html>' . "\n",
-                "\n" . '<html',
-                'html/>' . "\n",
-                "\n" . '</html',
-                'head>' . "\n",
-                "\n" . '<head',
-                'head/>' . "\n",
-                "\n" . '</head',
-            ],
-            [
-                'html>',
-                '<html',
-                'html/>',
-                '</html',
-                'head>',
-                '<head',
-                'head/>',
-                '</head',
-            ],
-            $html
+        // remove line breaks after the doctype and around "<html>" and "<head>"
+        $html = $this->replaceOutsideOfRawText(
+            $html,
+            static function (string $htmlPart): string {
+                return \preg_replace('#(<(?:/?(?:html|head)/?|!(?i:doctype) html)>)\n|\n(?=</?(?:html|head))#', '$1', $htmlPart) ?? $htmlPart;
+            }
         );
 
         // self-closing tags, don't need a trailing slash ...
-        $replace = [];
-        $replacement = [];
-        foreach (self::$selfClosingTags as $selfClosingTag) {
-            $replace[] = '<' . $selfClosingTag . '/>';
-            $replacement[] = '<' . $selfClosingTag . '>';
-            $replace[] = '<' . $selfClosingTag . ' />';
-            $replacement[] = '<' . $selfClosingTag . '>';
-            $replace[] = '></' . $selfClosingTag . '>';
-            $replacement[] = '>';
-        }
-        $html = \str_replace(
-            $replace,
-            $replacement,
-            $html
-        );
+        $html = $this->replaceOutsideOfRawText($html, [$this, 'removeSlashFromVoidTags'], ['textarea']);
 
         // ------------------------------------
         // check if compression worked
@@ -2008,6 +1951,97 @@ class HtmlMin implements HtmlMinInterface
         }
 
         return $html;
+    }
+
+    /**
+     * Change the html, but not the content of elements in which "<...>" is text and not a tag.
+     *
+     * @param string   $html
+     * @param callable $callback
+     * @param string[] $rawTextTags
+     *
+     * @phpstan-param callable(string): string $callback
+     *
+     * @return string
+     */
+    private function replaceOutsideOfRawText(
+        string $html,
+        callable $callback,
+        array $rawTextTags = ['script', 'style', 'textarea']
+    ): string {
+        \preg_match_all(
+            '#<(' . \implode('|', $rawTextTags) . ')(?=[\s/>])(?:=\s*+(?:"[^"]*+"|\'[^\']*+\')|[^>])*+>\K.*?(?=</\1)#si',
+            $html,
+            $matches,
+            \PREG_OFFSET_CAPTURE
+        );
+
+        $result = '';
+        $position = 0;
+        foreach ($matches[0] ?? [] as [$rawText, $rawTextPosition]) {
+            $result .= $callback(\substr($html, $position, $rawTextPosition - $position)) . $rawText;
+            $position = $rawTextPosition + \strlen($rawText);
+        }
+
+        return $result . $callback((string) \substr($html, $position));
+    }
+
+    /**
+     * Remove extra whitespace between the attributes and (optional) between the tags, quoted values are kept.
+     *
+     * @param string $html
+     *
+     * @return string
+     */
+    private function removeSpacesInAndBetweenTags(string $html): string
+    {
+        $space = '[ \t\r\n\f]*+';
+        $value = '"[^"]*+"|\'[^\']*+\'|[^ \t\r\n\f<>"\'][^ \t\r\n\f<>]*+|(?=[/>]|\z)';
+        $attribute = '[^ \t\r\n\f=<>/]++(?:' . $space . '=' . $space . '(?:' . $value . '))?+';
+
+        return \preg_replace_callback(
+            '#(?:<([^/\s<>!]++)((?:' . $space . $attribute . ')*+)' . $space . '(/?)>|</[^<>]*+>|<![^<>]*+>|-->)(\s(?=<))?#',
+            function (array $matches) use ($space, $attribute): string {
+                $tag = $matches[0];
+                $spaceAfterTag = $matches[4] ?? '';
+                if ($spaceAfterTag !== '') {
+                    $tag = \substr($tag, 0, -1);
+                }
+
+                if (isset($matches[1], $matches[2], $matches[3]) && $matches[1] !== '') {
+                    $attributes = \preg_replace('#' . $space . '(' . $attribute . ')#', ' $1', $matches[2]) ?? $matches[2];
+                    // "<a href=x />" is not "<a href=x/>"
+                    $slash = $matches[3] !== '' && \preg_match('#=' . $space . '[^\s"\']++$#', $attributes) === 1 ? ' /' : $matches[3];
+                    $tag = '<' . $matches[1] . $attributes . $slash . '>';
+                }
+
+                return $tag . ($this->doRemoveSpacesBetweenTags ? '' : $spaceAfterTag);
+            },
+            $html
+        ) ?? $html;
+    }
+
+    /**
+     * Remove the slash and the end tag of void elements.
+     *
+     * @param string $html
+     *
+     * @return string
+     */
+    private function removeSlashFromVoidTags(string $html): string
+    {
+        $replace = [];
+        $replacement = [];
+        foreach (self::$selfClosingTags as $selfClosingTag) {
+            $replace[] = '<' . $selfClosingTag . '/>';
+            $replacement[] = '<' . $selfClosingTag . '>';
+            $replace[] = '<' . $selfClosingTag . ' />';
+            $replacement[] = '<' . $selfClosingTag . '>';
+            $replace[] = '></' . $selfClosingTag . '>';
+            $replacement[] = '>';
+        }
+
+        return \str_replace($replace, $replacement, $html);
     }
 
     /**
@@ -2139,14 +2173,8 @@ class HtmlMin implements HtmlMinInterface
 
         // Remove content before <!DOCTYPE.*> because otherwise the DOMDocument can not handle the input.
         if (\stripos($html, '<!DOCTYPE') !== false) {
-            /** @noinspection NestedPositiveIfStatementsInspection */
-            if (
-                \preg_match('/(^.*?)<!DOCTYPE(?: [^>]*)?>/sui', $html, $matches_before_doctype)
-                &&
-                \trim($matches_before_doctype[1])
-            ) {
-                $html = \str_replace($matches_before_doctype[1], '', $html);
-            }
+            // After the first tag it is not a doctype, but e.g. a string in a script.
+            $html = \preg_replace('/^(?:[^<]++|<!--.*?-->|<\?.*?>)++(?=<!DOCTYPE)/si', '', $html) ?? $html;
         }
 
         // -------------------------------------------------------------------------

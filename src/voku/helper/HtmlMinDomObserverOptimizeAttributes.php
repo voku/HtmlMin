@@ -55,9 +55,14 @@ final class HtmlMinDomObserverOptimizeAttributes implements HtmlMinDomObserverIn
             return;
         }
 
-        $tagName = $element->getNode()->nodeName;
+        $node = $element->getNode();
+        $tagName = $node->nodeName;
         $attrs = [];
+        $attrNodes = [];
         foreach ((array) $attributes as $attrName => $attrValue) {
+            // PHP converts a name like "123" into an integer key
+            $attrName = (string) $attrName;
+
             // -------------------------------------------------------------------------
             // Remove local domains from attributes.
             // -------------------------------------------------------------------------
@@ -139,6 +144,7 @@ final class HtmlMinDomObserverOptimizeAttributes implements HtmlMinDomObserverIn
 
             if ($htmlMin->isDoSortHtmlAttributes()) {
                 $attrs[$attrName] = $attrValue;
+                $attrNodes[$attrName] = $node instanceof \DOMElement ? $node->getAttributeNode($attrName) : null;
                 $element->removeAttribute($attrName);
             }
         }
@@ -148,10 +154,18 @@ final class HtmlMinDomObserverOptimizeAttributes implements HtmlMinDomObserverIn
         // -------------------------------------------------------------------------
 
         if ($htmlMin->isDoSortHtmlAttributes()) {
-            \ksort($attrs);
+            \ksort($attrs, \SORT_STRING);
             foreach ($attrs as $attrName => $attrValue) {
                 $attrValue = HtmlDomParser::replaceToPreserveHtmlEntities($attrValue);
-                $element->setAttribute((string) $attrName, $attrValue, true);
+
+                try {
+                    $element->setAttribute((string) $attrName, $attrValue, true);
+                } catch (\DOMException $e) {
+                    // The parser accepts more names than "setAttribute()", e.g. the second quote in <a href="/"">.
+                    if ($node instanceof \DOMElement && $attrNodes[$attrName] instanceof \DOMAttr) {
+                        $node->setAttributeNode($attrNodes[$attrName]);
+                    }
+                }
             }
         }
     }
