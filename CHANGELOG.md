@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- fix data loss: a `<!DOCTYPE` in a script, comment, attribute value or textarea removed everything in front of it, and text in front of a real doctype was removed everywhere in the document (`x<!DOCTYPE html>...` removed every `x`); needs `voku/simple_html_dom` >= 5.1.3, which fixes the same in the parser
+- fix changed attribute values: `title="Home > News"` became `Home> News`, a non-breaking space split an unquoted value into two attributes, and `doRemoveSpacesBetweenTags()` removed spaces inside of quoted values
+- fix line breaks next to `<html>` / `<head>` being removed inside of scripts, `<pre>` and `<textarea>`: `// see <html>` in a script commented out the next line
+- fix exceptions for attribute names that are numbers (`<div 123>`) or that the DOM cannot set again (`<a href="/"">` with libxml >= 2.14)
+- fix changed text in `<textarea>`, and in scripts without the DOM parser: spaces were removed within text that looks like a tag
+- without the DOM parser (`doOptimizeViaHtmlDomParser(false)`): keep attributes that are not UTF-8, and `<a href=x />` no longer becomes `<a href=x/>`
+
 ## 5.0.1 (2026-12-18)
 
 - fix UTF-8 non-breaking space characters (U+00A0) being collapsed or removed like regular whitespace (#136, #139)

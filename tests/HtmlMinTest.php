@@ -2649,6 +2649,171 @@ still inside the title">Text</div>';
     }
 
     /**
+     * @return array<string, array{0: string, 1?: string}>
+     */
+    public static function attributeValueProvider(): array
+    {
+        return [
+            'title'             => ['<a title="Home > News">x</a>'],
+            'onclick'           => ['<button onclick="alert(\'a > b\')">x</button>'],
+            'single quotes'     => ['<i title=\'a " > b\'>x</i>'],
+            'slash'             => ['<i title="a / > b">x</i>'],
+            'like a tag'        => ['<i title="<b   c = 1  > d">x</i>'],
+            'like two tags'     => ['<i title="</b> <i>">x</i>'],
+            'two spaces'        => ['<input value="a  >  b">'],
+            'next to others'    => [
+                '<i title="a > b"   class="z  a"   id="q">x</i>',
+                '<i class="a z" id=q title="a > b">x</i>',
+            ],
+            'nbsp'              => ["<i title=\"a\u{A0}b\"   >x</i>", "<i title=a\u{A0}b>x</i>"],
+        ];
+    }
+
+    /**
+     * @dataProvider attributeValueProvider
+     */
+    public function testAttributeValuesAreKept(string $html, ?string $expected = null)
+    {
+        $expected = $expected ?? $html;
+
+        static::assertSame($expected, (new HtmlMin())->minify($html));
+        static::assertSame($expected, (new HtmlMin())->doRemoveSpacesBetweenTags()->minify($html));
+    }
+
+    public function testAttributeValuesAreKeptWithoutTheDomParser()
+    {
+        $htmlMin = (new HtmlMin())->doOptimizeViaHtmlDomParser(false);
+
+        static::assertSame('<i title="a > b" id="q">x</i>', $htmlMin->minify('<i   title="a > b"   id="q"  >x</i>'));
+        static::assertSame('<a href=x />', $htmlMin->minify('<a   href=x  />'));
+        static::assertSame('<a href="x"/>', $htmlMin->minify('<a   href="x"  />'));
+        static::assertSame('<i a="b  c>x</i>', $htmlMin->minify('<i a="b  c>x</i>'));
+        // not UTF-8
+        static::assertSame("<i title=\"\xE4  \xF6\" id=q>x</i>", $htmlMin->minify("<i   title=\"\xE4  \xF6\"  id=q  >x</i>"));
+    }
+
+    public function testRemoveSpacesBetweenTags()
+    {
+        $htmlMin = (new HtmlMin())->doOptimizeViaHtmlDomParser(false)->doRemoveSpacesBetweenTags();
+
+        static::assertSame(
+            '<!DOCTYPE html><p><b title="a> <b">x</b><i>y</i></p><!-- z --><br><hr>',
+            $htmlMin->minify('<!DOCTYPE html> <p> <b   title="a> <b">x</b> <i>y</i> </p> <!-- z --> <br/> <hr>')
+        );
+        static::assertSame(
+            '<p>x</p><script>a = "<b> <i>";</script><textarea><b>  </b> <i   a></textarea>',
+            $htmlMin->minify('<p>x</p> <script>a = "<b> <i>";</script> <textarea><b>  </b> <i   a></textarea>')
+        );
+    }
+
+    /**
+     * @return array<string, array{0: string}>
+     */
+    public static function unusualAttributeNameProvider(): array
+    {
+        return [
+            'number'               => ['<div 123>x</div>'],
+            'number with value'    => ['<div 1="a b">x</div>'],
+            'one quote too many'   => ['<a href="/a"">x</a>'],
+            'only a quote'         => ['<div ">x</div>'],
+            'missing tag end'      => ['<div foo<bar="">x</div>'],
+            'names of a framework' => ['<div @click="a b" :x="c d">x</div>'],
+        ];
+    }
+
+    /**
+     * @dataProvider unusualAttributeNameProvider
+     */
+    public function testUnusualAttributeNamesDoNotStopTheMinification(string $html)
+    {
+        $result = (new HtmlMin())->minify('<ul>   <li>a</li>   <li>b</li>   </ul>' . $html);
+
+        static::assertStringStartsWith('<ul><li>a</li> <li>b</li></ul><', $result);
+        static::assertStringEndsWith('>x</' . \substr($html, 1, \strpos($html, ' ') - 1) . '>', $result);
+    }
+
+    /**
+     * @return array<string, array{0: string, 1: string}>
+     */
+    public static function doctypeProvider(): array
+    {
+        return [
+            'in a script'     => [
+                '<div>a</div>   <script>var b = "<!DOCTYPE html>";</script><p>c</p>',
+                '<div>a</div> <script>var b = "<!DOCTYPE html>";</script><p>c',
+            ],
+            'in an attribute' => [
+                '<div>a</div>   <i title="<!DOCTYPE html>">b</i>',
+                '<div>a</div> <i title="<!DOCTYPE html>">b</i>',
+            ],
+            'in a comment'    => [
+                '<div>a</div><!-- <!DOCTYPE html> --><p>b</p>',
+                '<div>a</div><p>b',
+            ],
+            'after text'      => [
+                'x<!DOCTYPE html><title>a</title><p>x fox</p>',
+                '<!DOCTYPE html><title>a</title><p>x fox',
+            ],
+            'after a tag'     => [
+                "<b>Notice</b>: x\n<!DOCTYPE html><title>a</title><p>b</p>",
+                '<!DOCTYPE html><title>a</title><p>b',
+            ],
+            'after a comment' => [
+                "<?xml version=\"1.0\"?>\n<!-- a > b -->\n<!DOCTYPE html><title>a</title><p>b</p>",
+                '<!DOCTYPE html><title>a</title><p>b',
+            ],
+        ];
+    }
+
+    /**
+     * @dataProvider doctypeProvider
+     */
+    public function testContentInFrontOfADoctypeStringIsKept(string $html, string $expected)
+    {
+        static::assertSame($expected, (new HtmlMin())->minify($html));
+    }
+
+    public function testDoctypeStringAfterAClosingTagInAnAttributeIsKept()
+    {
+        $tags = ['style', 'textarea', 'title'];
+        if (\PHP_VERSION_ID >= 80000) {
+            // with PHP < 8.0 "voku/simple_html_dom" (5.1.3) ends the start tag of a script at the first ">", also in a quoted value
+            $tags[] = 'script';
+        }
+
+        foreach ($tags as $tag) {
+            $html = '<p>keep</p><' . $tag . ' data-x="</' . $tag . '>">a = "<!DOCTYPE html>"</' . $tag . '><p  >x</p>';
+            $result = (new HtmlMin())->minify($html);
+
+            static::assertSame(0, \strpos($result, '<p>keep</p><' . $tag), $tag);
+            // libxml < 2.14 removes it from "textarea" and "title"
+            if ($tag === 'script' || $tag === 'style') {
+                static::assertTrue(\strpos($result, '">a = "<!DOCTYPE html>"</' . $tag . '>') !== false, $tag);
+            }
+        }
+    }
+
+    public function testLineBreaksInRawTextAreKept()
+    {
+        $script = "// see <html>\nalert(1); // </head>\nalert(2);";
+        $expected = '<script>' . $script . '</script><textarea>a<br />' . "\n" . '<head  b="c"  ></textarea>';
+
+        static::assertSame($expected, (new HtmlMin())->doOptimizeViaHtmlDomParser(false)->minify($expected));
+
+        $result = (new HtmlMin())->minify('<p   class="a"  >x</p><script>' . $script . '</script>');
+        static::assertSame('<p class=a>x</p><script>' . $script . '</script>', \str_replace('<\/head>', '</head>', $result));
+
+        $pre = "<pre>&lt;html&gt;\n&lt;head>\nx</pre>";
+        static::assertSame($pre, (new HtmlMin())->minify($pre));
+
+        // not in a raw text element
+        static::assertSame(
+            '<!doctype html><html><head><title>a</title></head></html>',
+            (new HtmlMin())->doOptimizeViaHtmlDomParser(false)->minify("<!doctype html>\n<html>\n<head>\n<title>a</title>\n</head>\n</html>")
+        );
+    }
+
+    /**
      * libxml 2.14.0 switched the HTML parser to an HTML5-conformant tokenizer.
      */
     private static function isHtml5Libxml(): bool
@@ -2664,5 +2829,39 @@ still inside the title">Text</div>';
     private static function isHtml5TextareaParsing(): bool
     {
         return self::isHtml5Libxml() && \PHP_VERSION_ID >= 80000;
+    }
+
+    /**
+     * @dataProvider rawTextWithoutDomParserProvider
+     */
+    #[\PHPUnit\Framework\Attributes\DataProvider('rawTextWithoutDomParserProvider')]
+    public function testRawTextIsKeptWithoutDomParser(string $rawText, string $end)
+    {
+        static::assertSame(
+            '<p>x</p><script>' . $rawText . $end,
+            (new HtmlMin())->doOptimizeViaHtmlDomParser(false)->minify('<p  >x</p><script  >' . $rawText . $end)
+        );
+    }
+
+    /**
+     * @return array<string, array{string, string}>
+     */
+    public static function rawTextWithoutDomParserProvider(): array
+    {
+        return [
+            'text that starts like the closing tag' => ['a = "</scriptx> <b   c>";', '</script>'],
+            'no closing tag'                        => ['a = "<b   c>', ''],
+            'more openers without a closing tag'    => [\str_repeat('<script>a <b   c> ', 1000) . 'a', ''],
+        ];
+    }
+
+    public function testLineBreaksInBigScriptAreKept()
+    {
+        // more characters than the default of "pcre.backtrack_limit"
+        $script = "// see <html>\n" . \str_repeat('a();', 300000);
+        $html = '<p  >x</p><script>' . $script . '</script>';
+
+        static::assertTrue(\strpos((new HtmlMin())->minify($html), $script) !== false);
+        static::assertTrue(\strpos((new HtmlMin())->doOptimizeViaHtmlDomParser(false)->minify($html), $script) !== false);
     }
 }
